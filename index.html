@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Luncur Salji Gunung Alpine 3D</title>
+    <!-- Tailwind CSS untuk antaramuka glassmorphism yang moden dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 daripada CDN yang stabil -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Fon Inter untuk kejelasan tipografi -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(180deg, #1b4d89 0%, #6eb5e5 45%, #d9eefc 100%);
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-panel {
+            background: rgba(15, 28, 46, 0.42);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 8px 32px rgba(10, 25, 47, 0.22);
+        }
+        .glass-btn {
+            background: rgba(15, 28, 46, 0.48);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            box-shadow: 0 4px 16px rgba(10, 25, 47, 0.2);
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .glass-btn:hover {
+            background: rgba(255, 255, 255, 0.24);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-1px);
+        }
+        .glass-btn:active {
+            transform: scale(0.95);
+        }
+        .glass-btn-active {
+            background: rgba(14, 165, 233, 0.65);
+            border-color: rgba(186, 230, 253, 0.8);
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+        }
+        .touch-pad-btn {
+            background: rgba(15, 28, 46, 0.42);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 6px 20px rgba(10, 25, 47, 0.25);
+            transition: transform 0.12s ease, background 0.12s ease;
+        }
+        .touch-pad-btn:active, .touch-pad-btn.pressed {
+            transform: scale(0.92);
+            background: rgba(56, 189, 248, 0.55);
+            border-color: rgba(255, 255, 255, 0.7);
+        }
+        @keyframes toastSlide {
+            0% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
+            15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -8px) scale(0.98); }
+        }
+        .toast-active {
+            animation: toastSlide 2.2s ease forwards;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- Kanvas Utama 3D Three.js -->
+    <div id="canvas-container" aria-label="Simulasi Luncur Salji 3D"></div>
+
+    <!-- Notifikasi Ringkas (Toast) Tanpa alert() -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0">
+        <div id="toast-text" class="glass-panel px-5 py-2.5 rounded-full text-sm font-semibold tracking-wide text-white flex items-center gap-2 whitespace-nowrap">
+            <span>❄️</span>
+            <span>Teruskan meluncur!</span>
+        </div>
+    </div>
+
+    <!-- Lapisan HUD Glassmorphism Minimalis -->
+    <div class="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+        
+        <!-- Baris Atas: Telemetri & Kawalan Mod -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            
+            <!-- Panel Telemetri (Kiri Atas) -->
+            <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto">
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-sky-400/30 border border-sky-200/40 text-sm">⛷️</span>
+                    <h1 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-100">Luncur Salji Alpine</h1>
+                </div>
+                <div class="grid grid-cols-3 gap-3 sm:gap-5">
+                    <div>
+                        <div class="text-[10px] sm:text-[11px] uppercase tracking-wider text-sky-200/80 font-medium">Kelajuan</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="hud-speed" class="text-lg sm:text-2xl font-extrabold tabular-nums">0</span>
+                            <span class="text-[10px] sm:text-xs text-sky-200/80 font-medium">km/j</span>
+                        </div>
+                    </div>
+                    <div class="border-l border-white/15 pl-3 sm:pl-4">
+                        <div class="text-[10px] sm:text-[11px] uppercase tracking-wider text-sky-200/80 font-medium">Jarak</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="hud-distance" class="text-lg sm:text-2xl font-extrabold tabular-nums">0</span>
+                            <span class="text-[10px] sm:text-xs text-sky-200/80 font-medium">m</span>
+                        </div>
+                    </div>
+                    <div class="border-l border-white/15 pl-3 sm:pl-4">
+                        <div class="text-[10px] sm:text-[11px] uppercase tracking-wider text-sky-200/80 font-medium">Ketinggian</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="hud-altitude" class="text-lg sm:text-2xl font-extrabold tabular-nums">3,400</span>
+                            <span class="text-[10px] sm:text-xs text-sky-200/80 font-medium">m</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Butang Kawalan Mod & Kamera (Kanan Atas) -->
+            <div class="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+                <button id="btn-mode" type="button" class="glass-btn rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer">
+                    <span id="mode-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"></span>
+                    <span id="mode-label">Kawal Sendiri</span>
+                </button>
+
+                <button id="btn-camera" type="button" class="glass-btn rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4 text-sky-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                    </svg>
+                    <span id="camera-label">Kamera: Belakang</span>
+                </button>
+
+                <button id="btn-reset" type="button" class="glass-btn rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer" title="Mula Semula Larian">
+                    <svg class="w-4 h-4 text-sky-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Mula Semula</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Baris Bawah: Petunjuk Kawalan & Butang Sentuh Responsif -->
+        <div class="flex flex-col items-center gap-3 pb-1">
+            
+            <!-- Butang Sentuh / Klik untuk Mudah Alih & Tetikus -->
+            <div id="touch-controls" class="flex items-center justify-center gap-3 sm:gap-4 pointer-events-auto">
+                <button id="btn-left" type="button" aria-label="Belok Kiri" class="touch-pad-btn w-14 h-14 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-white cursor-pointer">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                    </svg>
+                </button>
+
+                <button id="btn-jump" type="button" aria-label="Lompat" class="touch-pad-btn h-14 sm:h-12 px-6 rounded-2xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider text-white cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"></path>
+                    </svg>
+                    <span>Lompat</span>
+                </button>
+
+                <button id="btn-right" type="button" aria-label="Belok Kanan" class="touch-pad-btn w-14 h-14 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-white cursor-pointer">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Petunjuk Ringkas -->
+            <div class="glass-panel rounded-full px-4 py-1.5 text-[11px] sm:text-xs text-sky-100/90 text-center max-w-full truncate">
+                <span class="font-semibold text-white">Kawalan:</span> Kekunci Anak Panah / A-D untuk belok • Space untuk lompat • Seret skrin untuk laras sudut kamera
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================================================
+         * LUNCUR SALJI GUNUNG ALPINE 3D (THREE.JS)
+         * Simulasi meluncur salji menuruni cerun gunung Alpine tanpa penghujung.
+         * =========================================================================
+         */
+        (function () {
+            'use strict';
+
+            // --- Pemalar Dunia & Fizik ---
+            const SLOPE_ANGLE = 0.27;              // Kecerunan lereng gunung (radian ~15.5 darjah)
+            const SLOPE_TAN = Math.tan(SLOPE_ANGLE);
+            const TRACK_HALF_WIDTH = 22;           // Lebar laluan utama yang boleh diluncur
+            const TERRAIN_WIDTH = 150;
+            const TERRAIN_LENGTH = 230;
+            const TERRAIN_SEG_X = 52;
+            const TERRAIN_SEG_Z = 76;
+            const START_ALTITUDE = 3400;           // Ketinggian permulaan (meter)
+
+            // --- Pembolehubah Teras Three.js ---
+            let scene, camera, renderer, clock;
+            let terrainMesh, terrainGeo, terrainBasePos;
+            let skierRoot, skierTiltGroup, bodyGroup, headGroup;
+            let leftSki, rightSki, leftLeg, rightLeg, leftArm, rightArm;
+            let scarfSegments = [];
+            let sunLight;
+
+            // --- Koleksi Objek Persekitaran ---
+            const obstacles = [];                  // Pokok pain, batu besar, bendera slalom, tanjakan lompat
+            const sideMountains = [];              // Puncak gunung di sisi kiri & kanan
+            let distantRangeGroup;                 // Banjaran gunung jauh di ufuk
+            let snowParticles, snowPositions;
+            const sprayParticles = [];             // Zarah percikan salji di belakang ski
+
+            // --- Keadaan Permainan & Peluncur ---
+            const state = {
+                autoSki: false,                    // Mod Auto-Luncur atau Kawal Sendiri
+                cameraMode: 0,                     // 0: Belakang, 1: Sinematik, 2: Pandangan Pertama
+                travelDist: 0,                     // Jarak meluncur kumulatif (unit dunia)
+                speed: 28,                         // Kelajuan semasa (unit/saat)
+                targetSpeed: 32,                   // Kelajuan sasaran
+                skierX: 0,                         // Posisi melintang (kiri/kanan)
+                skierVelX: 0,                      // Halaju melintang
+                skierY: 0,                         // Ketinggian dari permukaan salji (untuk lompatan)
+                skierVelY: 0,                      // Halaju menegak
+                isGrounded: true,
+                leanAngle: 0,                      // Condongan mengukir (carving)
+                crouchAmount: 0,                   // Bengkok lutut semasa melompat/mendarat
+                tumbleTimer: 0,                    // Pemasa jatuh berguling jika terlanggar
+                invulnTimer: 0,                    // Perlindungan seketika selepas bangkit
+                elapsedTime: 0,
+                jumpCooldown: 0
+            };
+
+            // --- Input Pengguna ---
+            const input = {
+                left: false,
+                right: false,
+                jump: false
+            };
+
+            // --- Orbit / Offset Kamera Menggunakan Tetikus ---
+            const camControl = {
+                isDragging: false,
+                lastX: 0,
+                lastY: 0,
+                yawOffset: 0,
+                pitchOffset: 0
+            };
+
+            // --- Vektor Bantuan (Elak GC Overhead) ---
+            const camCurrentPos = new THREE.Vector3(0, 6, 12);
+            const camCurrentLook = new THREE.Vector3(0, -2, -20);
+            const tmpVec = new THREE.Vector3();
+            const tmpVec2 = new THREE.Vector3();
+
+            // --- Rujukan Elemen DOM HUD ---
+            const dom = {
+                container: document.getElementById('canvas-container'),
+                speed: document.getElementById('hud-speed'),
+                distance: document.getElementById('hud-distance'),
+                altitude: document.getElementById('hud-altitude'),
+                btnMode: document.getElementById('btn-mode'),
+                modeDot: document.getElementById('mode-dot'),
+                modeLabel: document.getElementById('mode-label'),
+                btnCamera: document.getElementById('btn-camera'),
+                cameraLabel: document.getElementById('camera-label'),
+                btnReset: document.getElementById('btn-reset'),
+                btnLeft: document.getElementById('btn-left'),
+                btnRight: document.getElementById('btn-right'),
+                btnJump: document.getElementById('btn-jump'),
+                toastBox: document.getElementById('toast-box'),
+                toastText: document.getElementById('toast-text')
+            };
+
+            const CAMERA_NAMES = ['Belakang', 'Sinematik', 'Pandangan Pertama'];
+            let toastTimeout = null;
+
+            /**
+             * Memaparkan mesej ringkas di bahagian atas skrin (pengganti alert).
+             */
+            function showToast(emoji, message) {
+                if (toastTimeout) clearTimeout(toastTimeout);
+                dom.toastText.innerHTML = `<span>${emoji}</span><span>${message}</span>`;
+                dom.toastBox.classList.remove('toast-active');
+                void dom.toastBox.offsetWidth; // Paksa reflow untuk ulang animasi
+                dom.toastBox.classList.add('toast-active');
+                toastTimeout = setTimeout(() => {
+                    dom.toastBox.classList.remove('toast-active');
+                }, 2300);
+            }
+
+            /**
+             * =====================================================================
+             * FUNGSI KETINGGIAN MUKA BUMI PROSEDURAL
+             * Mengira koordinat Y lereng bersalji yang curam serta beralun lembut.
+             * =====================================================================
+             */
+            function getTerrainHeight(x, localZ, distOffset) {
+                const worldZ = localZ - distOffset;
+                // Kecerunan asas menurun ke arah -Z (hadapan peluncur)
+                const baseSlope = localZ * SLOPE_TAN;
+
+                // Alunan semula jadi salji (moguls & bukit kecil)
+                const wave1 = Math.sin(worldZ * 0.042) * 1.15;
+                const wave2 = Math.cos(x * 0.085 + worldZ * 0.022) * 0.85;
+                const wave3 = Math.sin(x * 0.19 - worldZ * 0.05) * 0.22;
+
+                // Dinding lembah melengkung ke atas di luar laluan utama
+                const absX = Math.abs(x);
+                let valleyWall = 0;
+                if (absX > TRACK_HALF_WIDTH) {
+                    const excess = absX - TRACK_HALF_WIDTH;
+                    valleyWall = Math.pow(excess, 1.55) * 0.17;
+                }
+
+                return baseSlope + wave1 + wave2 + wave3 + valleyWall;
+            }
+
+            /**
+             * Mengira anggaran normal permukaan di titik (x, z) bagi menjajarkan peluncur.
+             */
+            function getTerrainSlope(x, localZ, distOffset) {
+                const eps = 0.6;
+                const hL = getTerrainHeight(x - eps, localZ, distOffset);
+                const hR = getTerrainHeight(x + eps, localZ, distOffset);
+                const hB = getTerrainHeight(x, localZ + eps, distOffset);
+                const hF = getTerrainHeight(x, localZ - eps, distOffset);
+                return {
+                    slopeX: (hR - hL) / (2 * eps),
+                    slopeZ: (hF - hB) / (2 * eps)
+                };
+            }
+
+            /**
+             * =====================================================================
+             * PEMBINAAN KUBAH LANGIT & PENCAHAYAAN ALPINE
+             * =====================================================================
+             */
+            function createSkyDome() {
+                const skyGeo = new THREE.SphereGeometry(420, 32, 24);
+                const pos = skyGeo.attributes.position;
+                const colors = [];
+                const topColor = new THREE.Color(0x164a8a);     // Biru langit Alpine puncak
+                const midColor = new THREE.Color(0x6fb7e8);     // Biru cerah musim sejuk
+                const horizonColor = new THREE.Color(0xdceefa); // Kabus putih kebiruan ufuk
+
+                const c = new THREE.Color();
+                for (let i = 0; i < pos.count; i++) {
+                    const y = pos.getY(i);
+                    const t = THREE.MathUtils.clamp((y + 40) / 380, 0, 1);
+                    if (t < 0.35) {
+                        c.copy(horizonColor).lerp(midColor, t / 0.35);
+                    } else {
+                        c.copy(midColor).lerp(topColor, (t - 0.35) / 0.65);
+                    }
+                    colors.push(c.r, c.g, c.b);
+                }
+                skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                const skyMat = new THREE.MeshBasicMaterial({
+                    vertexColors: true,
+                    side: THREE.BackSide,
+                    fog: false,
+                    depthWrite: false
+                });
+                const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+                scene.add(skyMesh);
+
+                // Matahari musim sejuk yang berkilau lembut di ufuk kiri-atas
+                const sunGeo = new THREE.SphereGeometry(14, 20, 20);
+                const sunMat = new THREE.MeshBasicMaterial({
+                    color: 0xfffbe8,
+                    fog: false
+                });
+                const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+                sunMesh.position.set(-125, 115, -280);
+                scene.add(sunMesh);
+
+                // Halo matahari lut sinar
+                const haloGeo = new THREE.SphereGeometry(28, 20, 20);
+                const haloMat = new THREE.MeshBasicMaterial({
+                    color: 0xfff4cc,
+                    transparent: true,
+                    opacity: 0.22,
+                    fog: false
+                });
+                const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+                haloMesh.position.copy(sunMesh.position);
+                scene.add(haloMesh);
+            }
+
+            function setupLighting() {
+                // Pencahayaan hemisfera sejuk & cerah khas kawasan bersalji
+                const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x7b9cc2, 0.85);
+                hemiLight.position.set(0, 80, 0);
+                scene.add(hemiLight);
+
+                // Cahaya matahari berarah dengan bayang lembut
+                sunLight = new THREE.DirectionalLight(0xfffaf0, 1.25);
+                sunLight.position.set(-45, 65, -35);
+                sunLight.castShadow = true;
+                sunLight.shadow.mapSize.width = 2048;
+                sunLight.shadow.mapSize.height = 2048;
+                sunLight.shadow.camera.near = 10;
+                sunLight.shadow.camera.far = 200;
+                const d = 48;
+                sunLight.shadow.camera.left = -d;
+                sunLight.shadow.camera.right = d;
+                sunLight.shadow.camera.top = d;
+                sunLight.shadow.camera.bottom = -d;
+                sunLight.shadow.bias = -0.0005;
+                scene.add(sunLight);
+                scene.add(sunLight.target);
+            }
+
+            /**
+             * =====================================================================
+             * PEMBINAAN CERUN SALJI DINAMIK
+             * =====================================================================
+             */
+            function createTerrain() {
+                terrainGeo = new THREE.PlaneGeometry(
+                    TERRAIN_WIDTH,
+                    TERRAIN_LENGTH,
+                    TERRAIN_SEG_X,
+                    TERRAIN_SEG_Z
+                );
+                terrainGeo.rotateX(-Math.PI / 2);
+                // Alihkan satah supaya memanjang jauh ke hadapan (-Z) dan sedikit ke belakang (+Z)
+                terrainGeo.translate(0, 0, -TERRAIN_LENGTH * 0.36);
+
+                const pos = terrainGeo.attributes.position;
+                terrainBasePos = new Float32Array(pos.array.length);
+                terrainBasePos.set(pos.array);
+
+                // Sediakan atribut warna verteks untuk kilauan & bayang salji semula jadi
+                const colors = new Float32Array(pos.count * 3);
+                terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+                const terrainMat = new THREE.MeshPhongMaterial({
+                    vertexColors: true,
+                    shininess: 52,
+                    specular: new THREE.Color(0xffffff),
+                    flatShading: false
+                });
+
+                terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+                terrainMesh.receiveShadow = true;
+                scene.add(terrainMesh);
+
+                updateTerrainGeometry();
+            }
+
+            function updateTerrainGeometry() {
+                const pos = terrainGeo.attributes.position;
+                const col = terrainGeo.attributes.color;
+                const dist = state.travelDist;
+
+                for (let i = 0; i < pos.count; i++) {
+                    const ix = i * 3;
+                    const x = terrainBasePos[ix];
+                    const z = terrainBasePos[ix + 2];
+                    const y = getTerrainHeight(x, z, dist);
+                    pos.array[ix + 1] = y;
+
+                    // Variasi warna halus antara salji cerah & lurah kebiruan
+                    const worldZ = z - dist;
+                    const undul = Math.sin(worldZ * 0.042) * 0.5 + Math.cos(x * 0.085 + worldZ * 0.022) * 0.5;
+                    const shade = THREE.MathUtils.clamp(0.92 + undul * 0.07, 0.85, 1.0);
+
+                    // Laluan tengah sedikit lebih putih cerah (laluan ski terurus)
+                    const trackBoost = Math.abs(x) < 16 ? 0.03 : -0.02;
+                    col.array[ix]     = Math.min(1.0, shade * 0.94 + trackBoost);
+                    col.array[ix + 1] = Math.min(1.0, shade * 0.97 + trackBoost);
+                    col.array[ix + 2] = Math.min(1.0, shade * 1.02 + trackBoost);
+                }
+                pos.needsUpdate = true;
+                col.needsUpdate = true;
+                terrainGeo.computeVertexNormals();
+            }
+
+            /**
+             * =====================================================================
+             * PEMBINAAN PUNCAK GUNUNG ALPINE BERGERIGI
+             * =====================================================================
+             */
+            function createJaggedPeakMesh(radius, height, radialSegs = 7) {
+                const geo = new THREE.ConeGeometry(radius, height, radialSegs, 5);
+                const pos = geo.attributes.position;
+                const colors = [];
+
+                const rockColor = new THREE.Color(0x475970);
+                const ridgeColor = new THREE.Color(0x647a94);
+                const snowColor = new THREE.Color(0xf4f9ff);
+                const c = new THREE.Color();
+
+                for (let i = 0; i < pos.count; i++) {
+                    let vx = pos.getX(i);
+                    let vy = pos.getY(i);
+                    let vz = pos.getZ(i);
+
+                    const hNorm = (vy + height / 2) / height; // 0 di tapak, 1 di puncak
+
+                    // Tambahkan kekasaran gunung berbatu kecuali di puncak tepat
+                    if (hNorm < 0.96 && hNorm > 0.05) {
+                        const angle = Math.atan2(vz, vx);
+                        const noise = (Math.sin(angle * 3.0 + hNorm * 8.0) * 0.18 + Math.cos(angle * 5.0 - hNorm * 6.0) * 0.12);
+                        vx *= (1 + noise);
+                        vz *= (1 + noise);
+                    }
+                    pos.setXYZ(i, vx, vy, vz);
+
+                    // Litupan salji di puncak & lereng tinggi
+                    const snowLine = 0.42 + Math.sin(vx * 0.15 + vz * 0.15) * 0.12;
+                    if (hNorm > snowLine) {
+                        const blend = THREE.MathUtils.clamp((hNorm - snowLine) / 0.2, 0, 1);
+                        c.copy(ridgeColor).lerp(snowColor, blend);
+                    } else {
+                        c.copy(rockColor).lerp(ridgeColor, hNorm / snowLine);
+                    }
+                    colors.push(c.r, c.g, c.b);
+                }
+
+                geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                geo.computeVertexNormals();
+
+                const mat = new THREE.MeshStandardMaterial({
+                    vertexColors: true,
+                    roughness: 0.85,
+                    metalness: 0.05,
+                    flatShading: true
+                });
+
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.receiveShadow = true;
+                return mesh;
+            }
+
+            function createAlpineMountains() {
+                // 1. Puncak sisi kiri & kanan yang bergerak melepasi peluncur
+                for (let i = 0; i < 18; i++) {
+                    const side = i % 2 === 0 ? -1 : 1;
+                    const radius = 26 + Math.random() * 26;
+                    const height = 58 + Math.random() * 68;
+                    const peak = createJaggedPeakMesh(radius, height, 6 + Math.floor(Math.random() * 4));
+
+                    const zPos = -210 + (i / 18) * 265;
+                    const xPos = side * (46 + Math.random() * 48);
+                    const baseY = zPos * SLOPE_TAN + height * 0.34 - 8;
+
+                    peak.position.set(xPos, baseY, zPos);
+                    peak.rotation.y = Math.random() * Math.PI * 2;
+                    peak.userData = { side, height, xOffset: Math.abs(xPos) };
+                    scene.add(peak);
+                    sideMountains.push(peak);
+                }
+
+                // 2. Banjaran gunung gergasi di ufuk jauh untuk kedalaman pemandangan
+                distantRangeGroup = new THREE.Group();
+                const horizonPeaks = [
+                    { x: -175, z: -260, r: 78, h: 155 },
+                    { x: -105, z: -285, r: 90, h: 195 },
+                    { x: -30,  z: -305, r: 85, h: 175 },
+                    { x: 48,   z: -295, r: 95, h: 210 },
+                    { x: 125,  z: -275, r: 82, h: 170 },
+                    { x: 195,  z: -255, r: 75, h: 150 }
+                ];
+                horizonPeaks.forEach(p => {
+                    const m = createJaggedPeakMesh(p.r, p.h, 8);
+                    m.position.set(p.x, p.z * SLOPE_TAN + p.h * 0.32 - 15, p.z);
+                    m.rotation.y = Math.random() * Math.PI;
+                    distantRangeGroup.add(m);
+                });
+                scene.add(distantRangeGroup);
+            }
+
+            /**
+             * =====================================================================
+             * PEMBINAAN KARAKTER PELUNCUR 3D BERGAYA
+             * =====================================================================
+             */
+            function createSkier() {
+                skierRoot = new THREE.Group();
+                skierTiltGroup = new THREE.Group();
+                skierRoot.add(skierTiltGroup);
+
+                // Bahan-bahan pakaian & peralatan ski
+                const jacketMat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.55, metalness: 0.05 });
+                const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+                const pantsMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+                const bootMat   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.2 });
+                const helmetMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25, metalness: 0.15 });
+                const goggleMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.1, metalness: 0.85 });
+                const skinMat   = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+                const skiMat    = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.3 });
+                const skiTipMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
+                const poleMat   = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.7 });
+                const scarfMat  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.8 });
+
+                // --- Sepasang Ski ---
+                function buildSki() {
+                    const skiGroup = new THREE.Group();
+                    const board = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 1.95), skiMat);
+                    board.position.y = 0.02;
+                    board.castShadow = true;
+                    skiGroup.add(board);
+
+                    // Hujung depan ski yang melengkung ke atas
+                    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.35), skiTipMat);
+                    tip.position.set(0, 0.08, -1.08);
+                    tip.rotation.x = 0.42;
+                    tip.castShadow = true;
+                    skiGroup.add(tip);
+
+                    // Pengikat ski (binding)
+                    const binding = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.32), bootMat);
+                    binding.position.set(0, 0.06, 0.05);
+                    skiGroup.add(binding);
+                    return skiGroup;
+                }
+
+                leftSki = buildSki();
+                leftSki.position.set(-0.24, 0, 0);
+                skierTiltGroup.add(leftSki);
+
+                rightSki = buildSki();
+                rightSki.position.set(0.24, 0, 0);
+                skierTiltGroup.add(rightSki);
+
+                // --- Kumpulan Badan (Untuk animasi membongkok & melantun) ---
+                bodyGroup = new THREE.Group();
+                skierTiltGroup.add(bodyGroup);
+
+                // Kaki kiri & kanan (seluar ski + but)
+                function buildLeg(xOffset) {
+                    const legG = new THREE.Group();
+                    legG.position.set(xOffset, 0.08, 0.04);
+
+                    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.34), bootMat);
+                    boot.position.set(0, 0.12, -0.02);
+                    boot.castShadow = true;
+                    legG.add(boot);
+
+                    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.48, 10), pantsMat);
+                    shin.position.set(0, 0.4, -0.06);
+                    shin.rotation.x = -0.22;
+                    shin.castShadow = true;
+                    legG.add(shin);
+
+                    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.105, 0.46, 10), pantsMat);
+                    thigh.position.set(0, 0.76, 0.02);
+                    thigh.rotation.x = 0.28;
+                    thigh.castShadow = true;
+                    legG.add(thigh);
+
+                    return legG;
+                }
+
+                leftLeg = buildLeg(-0.22);
+                rightLeg = buildLeg(0.22);
+                bodyGroup.add(leftLeg, rightLeg);
+
+                // Badan / Jaket Musim Sejuk
+                const torso = new THREE.Group();
+                torso.position.set(0, 1.24, -0.02);
+                torso.rotation.x = -0.22; // Condong aerodinamik ke hadapan
+                bodyGroup.add(torso);
+
+                const jacketBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.66, 0.34), jacketMat);
+                jacketBody.castShadow = true;
+                torso.add(jacketBody);
+
+                // Jalur perlumbaan putih pada jaket
+                const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.12, 0.35), stripeMat);
+                chestStripe.position.y = 0.08;
+                torso.add(chestStripe);
+
+                // Beg galas kecil Alpine
+                const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.18), pantsMat);
+                backpack.position.set(0, 0.02, 0.23);
+                backpack.castShadow = true;
+                torso.add(backpack);
+
+                // --- Kepala, Topi Keledar & Gogal Berkilau ---
+                headGroup = new THREE.Group();
+                headGroup.position.set(0, 0.52, -0.02);
+                torso.add(headGroup);
+
+                const face = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 14), skinMat);
+                headGroup.add(face);
+
+                const helmet = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.235, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
+                    helmetMat
+                );
+                helmet.position.y = 0.02;
+                helmet.rotation.x = 0.18;
+                helmet.castShadow = true;
+                headGroup.add(helmet);
+
+                // Gogal Ski Berkilau
+                const goggleVisor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.14), goggleMat);
+                goggleVisor.position.set(0, 0.02, -0.17);
+                headGroup.add(goggleVisor);
+
+                const goggleStrap = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.36), bootMat);
+                goggleStrap.position.set(0, 0.02, 0.02);
+                headGroup.add(goggleStrap);
+
+                // --- Skaf Berkibar Mengikut Angin ---
+                scarfSegments = [];
+                const scarfCollar = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 8, 16), scarfMat);
+                scarfCollar.rotation.x = Math.PI / 2;
+                scarfCollar.position.set(0, 0.34, 0.0);
+                torso.add(scarfCollar);
+
+                let prevParent = torso;
+                for (let i = 0; i < 4; i++) {
+                    const segGroup = new THREE.Group();
+                    if (i === 0) {
+                        segGroup.position.set(0.06, 0.32, 0.18);
+                    } else {
+                        segGroup.position.set(0, 0, 0.22);
+                    }
+                    const segMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.13 - i * 0.015, 0.035, 0.24),
+                        scarfMat
+                    );
+                    segMesh.position.z = 0.11;
+                    segMesh.castShadow = true;
+                    segGroup.add(segMesh);
+                    prevParent.add(segGroup);
+                    scarfSegments.push(segGroup);
+                    prevParent = segGroup;
+                }
+
+                // --- Tangan & Tongkat Ski (Ski Poles) ---
+                function buildArmAndPole(side) {
+                    const armG = new THREE.Group();
+                    armG.position.set(side * 0.36, 0.22, 0);
+
+                    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.56, 10), jacketMat);
+                    sleeve.position.set(side * 0.08, -0.22, -0.12);
+                    sleeve.rotation.z = side * 0.32;
+                    sleeve.rotation.x = 0.52;
+                    sleeve.castShadow = true;
+                    armG.add(sleeve);
+
+                    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), bootMat);
+                    glove.position.set(side * 0.17, -0.44, -0.26);
+                    armG.add(glove);
+
+                    // Tongkat ski menghala ke belakang secara dinamik
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 1.35, 6), poleMat);
+                    pole.position.set(side * 0.22, -0.58, 0.32);
+                    pole.rotation.x = -1.18;
+                    pole.rotation.z = side * 0.12;
+                    pole.castShadow = true;
+                    armG.add(pole);
+
+                    // Cakera kecil hujung tongkat ski
+                    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.015, 10), bootMat);
+                    basket.position.set(side * 0.28, -0.82, 0.85);
+                    basket.rotation.x = -1.18;
+                    armG.add(basket);
+
+                    return armG;
+                }
+
+                leftArm = buildArmAndPole(-1);
+                rightArm = buildArmAndPole(1);
+                torso.add(leftArm, rightArm);
+
+                scene.add(skierRoot);
+            }
+
+            /**
+             * =====================================================================
+             * PEMBINAAN OBJEK CERUN (POKOK PAIN, BATU, BENDERA SLALOM, TANJAKAN)
+             * =====================================================================
+             */
+            const sharedMats = {
+                trunk: new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }),
+                pine: new THREE.MeshStandardMaterial({ color: 0x1b4d3e, roughness: 0.85 }),
+                pineDark: new THREE.MeshStandardMaterial({ color: 0x13382d, roughness: 0.88 }),
+                snowCap: new THREE.MeshStandardMaterial({ color: 0xf4faff, roughness: 0.6 }),
+                rock: new THREE.MeshStandardMaterial({ color: 0x526070, roughness: 0.9, flatShading: true }),
+                pole: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }),
+                flagRed: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5, side: THREE.DoubleSide }),
+                flagBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5, side: THREE.DoubleSide }),
+                rampSnow: new THREE.MeshPhongMaterial({ color: 0xf2f8ff, shininess: 40, specular: 0xffffff }),
+                rampStripe: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.4 })
+            };
+
+            function createPineTree(scale = 1) {
+                const g = new THREE.Group();
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.4, 7), sharedMats.trunk);
+                trunk.position.y = 0.7;
+                trunk.castShadow = true;
+                g.add(trunk);
+
+                const tiers = [
+                    { y: 2.1, r: 1.75, h: 2.2, mat: sharedMats.pineDark },
+                    { y: 3.4, r: 1.38, h: 2.0, mat: sharedMats.pine },
+                    { y: 4.5, r: 0.95, h: 1.7, mat: sharedMats.pine }
+                ];
+
+                tiers.forEach(t => {
+                    const foliage = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 7), t.mat);
+                    foliage.position.y = t.y;
+                    foliage.castShadow = true;
+                    foliage.receiveShadow = true;
+                    g.add(foliage);
+
+                    // Lapisan salji di atas ranting pokok pain
+                    const snow = new THREE.Mesh(new THREE.ConeGeometry(t.r * 0.78, t.h * 0.55, 7), sharedMats.snowCap);
+                    snow.position.y = t.y + t.h * 0.25;
+                    snow.receiveShadow = true;
+                    g.add(snow);
+                });
+
+                g.scale.setScalar(scale);
+                return g;
+            }
+
+            function createBoulder(scale = 1) {
+                const g = new THREE.Group();
+                const geo = new THREE.DodecahedronGeometry(1.15, 0);
+                const rock = new THREE.Mesh(geo, sharedMats.rock);
+                rock.scale.set(1.2, 0.82, 1.05);
+                rock.position.y = 0.55;
+                rock.rotation.set(Math.random(), Math.random(), Math.random());
+                rock.castShadow = true;
+                rock.receiveShadow = true;
+                g.add(rock);
+
+                // Salji bertompok di atas batu
+                const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), sharedMats.snowCap);
+                cap.scale.set(1.15, 0.42, 0.98);
+                cap.position.y = 1.05;
+                g.add(cap);
+
+                g.scale.setScalar(scale);
+                return g;
+            }
+
+            function createSlalomFlag(isRed) {
+                const g = new THREE.Group();
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6), sharedMats.pole);
+                pole.position.y = 1.35;
+                pole.castShadow = true;
+                g.add(pole);
+
+                const flag = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.95, 0.62),
+                    isRed ? sharedMats.flagRed : sharedMats.flagBlue
+                );
+                flag.position.set(0.48, 2.32, 0);
+                flag.castShadow = true;
+                g.add(flag);
+
+                return g;
+            }
+
+            function createJumpRamp() {
+                const g = new THREE.Group();
+                // Geometri baji tanjakan salji
+                const shape = new THREE.Shape();
+                shape.moveTo(0, 0);
+                shape.lineTo(5.6, 0);
+                shape.lineTo(5.6, 1.45);
+                shape.quadraticCurveTo(2.4, 0.35, 0, 0);
+
+                const extrudeSettings = { depth: 3.6, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.15, bevelSegments: 2 };
+                const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+                // Putar supaya bahagian rendah menghadap ke belakang (+Z) dan hujung lompatan di hadapan (-Z)
+                geo.rotateY(Math.PI / 2);
+                geo.translate(-1.8, -0.1, 2.8);
+
+                const ramp = new THREE.Mesh(geo, sharedMats.rampSnow);
+                ramp.castShadow = true;
+                ramp.receiveShadow = true;
+                g.add(ramp);
+
+                // Penanda sisi biru terang supaya jelas dilihat dari jauh
+                [-1.95, 1.95].forEach(sx => {
+                    const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 6), sharedMats.rampStripe);
+                    marker.position.set(sx, 1.0, -2.6);
+                    g.add(marker);
+                });
+
+                return g;
+            }
+
+            function spawnInitialObstacles() {
+                // Pokok pain di luar laluan (hutan tebal di kiri & kanan)
+                for (let i = 0; i < 64; i++) {
+                    const side = i % 2 === 0 ? -1 : 1;
+                    const scale = 0.85 + Math.random() * 0.9;
+                    const mesh = createPineTree(scale);
+                    const x = side * (TRACK_HALF_WIDTH + 1.5 + Math.random() * 24);
+                    const z = -195 + Math.random() * 225;
+                    addObstacle(mesh, 'sceneryTree', x, z, 0, false);
+                }
+
+                // Pokok pain halangan di dalam laluan ski
+                for (let i = 0; i < 24; i++) {
+                    const scale = 0.8 + Math.random() * 0.55;
+                    const mesh = createPineTree(scale);
+                    const x = (Math.random() * 2 - 1) * (TRACK_HALF_WIDTH - 2.5);
+                    const z = -25 - Math.random() * 175;
+                    addObstacle(mesh, 'tree', x, z, 1.25 * scale, true);
+                }
+
+                // Batu besar Alpine
+                for (let i = 0; i < 12; i++) {
+                    const scale = 0.75 + Math.random() * 0.65;
+                    const mesh = createBoulder(scale);
+                    const x = (Math.random() * 2 - 1) * (TRACK_HALF_WIDTH - 3);
+                    const z = -35 - Math.random() * 165;
+                    addObstacle(mesh, 'rock', x, z, 1.15 * scale, true);
+                }
+
+                // Bendera slalom merah & biru berselang-seli
+                for (let i = 0; i < 10; i++) {
+                    const isRed = i % 2 === 0;
+                    const mesh = createSlalomFlag(isRed);
+                    const x = (isRed ? -1 : 1) * (3 + Math.random() * 8);
+                    const z = -22 - i * 20;
+                    addObstacle(mesh, 'flag', x, z, 0.5, false);
+                }
+
+                // Tanjakan lompatan salji
+                for (let i = 0; i < 4; i++) {
+                    const mesh = createJumpRamp();
+                    const x = (Math.random() * 2 - 1) * 11;
+                    const z = -45 - i * 48;
+                    addObstacle(mesh, 'ramp', x, z, 2.2, false);
+                }
+            }
+
+            function addObstacle(mesh, type, x, z, radius, isHazard) {
+                const y = getTerrainHeight(x, z, state.travelDist);
+                mesh.position.set(x, y - 0.15, z);
+                if (type === 'ramp') {
+                    mesh.rotation.x = -SLOPE_ANGLE;
+                }
+                scene.add(mesh);
+                obstacles.push({
+                    mesh,
+                    type,
+                    x,
+                    z,
+                    radius,
+                    isHazard,
+                    triggered: false
+                });
+            }
+
+            function recycleObstacle(ob) {
+                ob.z = -175 - Math.random() * 35;
+                ob.triggered = false;
+
+                if (ob.type === 'sceneryTree') {
+                    const side = ob.x < 0 ? -1 : 1;
+                    ob.x = side * (TRACK_HALF_WIDTH + 1.5 + Math.random() * 24);
+                } else if (ob.type === 'flag') {
+                    ob.x = (ob.x < 0 ? -1 : 1) * (3 + Math.random() * 9);
+                } else if (ob.type === 'ramp') {
+                    ob.x = (Math.random() * 2 - 1) * 11;
+                } else {
+                    ob.x = (Math.random() * 2 - 1) * (TRACK_HALF_WIDTH - 2.5);
+                }
+            }
+
+            /**
+             * =====================================================================
+             * SISTEM ZARAH: SALJI GUGUR & PERCIKAN SALJI SKI
+             * =====================================================================
+             */
+            function createSnowfall() {
+                const count = 1300;
+                const geo = new THREE.BufferGeometry();
+                snowPositions = new Float32Array(count * 3);
+
+                for (let i = 0; i < count; i++) {
+                    snowPositions[i * 3]     = (Math.random() - 0.5) * 90;
+                    snowPositions[i * 3 + 1] = Math.random() * 45 - 10;
+                    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 110 - 25;
+                }
+
+                geo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+                const mat = new THREE.PointsMaterial({
+                    color: 0xffffff,
+                    size: 0.32,
+                    transparent: true,
+                    opacity: 0.85,
+                    depthWrite: false
+                });
+
+                snowParticles = new THREE.Points(geo, mat);
+                scene.add(snowParticles);
+            }
+
+            function createSnowSprayPool() {
+                const geo = new THREE.DodecahedronGeometry(0.16, 0);
+                const mat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.85
+                });
+
+                for (let i = 0; i < 150; i++) {
+                    const m = new THREE.Mesh(geo, mat.clone());
+                    m.visible = false;
+                    scene.add(m);
+                    sprayParticles.push({
+                        mesh: m,
+                        vel: new THREE.Vector3(),
+                        life: 0,
+                        maxLife: 0.5
+                    });
+                }
+            }
+
+            function emitSpray(x, y, z, vx, vy, vz, scale = 1, maxLife = 0.55) {
+                for (let i = 0; i < sprayParticles.length; i++) {
+                    const p = sprayParticles[i];
+                    if (p.life <= 0) {
+                        p.life = maxLife;
+                        p.maxLife = maxLife;
+                        p.mesh.position.set(x, y, z);
+                        p.mesh.scale.setScalar(scale);
+                        p.mesh.material.opacity = 0.85;
+                        p.mesh.visible = true;
+                        p.vel.set(vx, vy, vz);
+                        return;
+                    }
+                }
+            }
+
+            function triggerSnowBurst(x, y, z, count = 32) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const spd = 2 + Math.random() * 6.5;
+                    emitSpray(
+                        x + (Math.random() - 0.5) * 0.8,
+                        y + 0.4 + Math.random() * 0.6,
+                        z + (Math.random() - 0.5) * 0.8,
+                        Math.cos(angle) * spd,
+                        2.5 + Math.random() * 5.5,
+                        Math.sin(angle) * spd + 4,
+                        1.4 + Math.random() * 1.4,
+                        0.75 + Math.random() * 0.35
+                    );
+                }
+            }
+
+            /**
+             * =====================================================================
+             * KECERDASAN BUATAN (AI) MOD AUTO-LUNCUR
+             * =====================================================================
+             */
+            function computeAutoSkiSteer(dt) {
+                // Imbas halangan di hadapan dan pilih laluan selamat yang lancar
+                let repelForce = 0;
+                let attractForce = 0;
+                let wantJump = false;
+
+                for (let i = 0; i < obstacles.length; i++) {
+                    const ob = obstacles[i];
+                    if (ob.z > 2 || ob.z < -52) continue;
+
+                    const dx = state.skierX - ob.x;
+                    const dz = -ob.z; // Jarak positif ke hadapan
+
+                    if (ob.isHazard) {
+                        const dangerWidth = ob.radius + 3.4;
+                        if (Math.abs(dx) < dangerWidth) {
+                            const urgency = (1 - dz / 52) * 2.2;
+                            const dir = dx >= 0 ? 1 : -1;
+                            repelForce += dir * urgency * (dangerWidth - Math.abs(dx));
+                        }
+                    } else if (ob.type === 'ramp' && dz < 35 && dz > 4) {
+                        // Sasarkan tanjakan lompatan jika berdekatan
+                        if (Math.abs(dx) < 7) {
+                            attractForce += -Math.sign(dx) * 0.45;
+                        }
+                    } else if (ob.type === 'flag' && dz < 28 && dz > 3) {
+                        // Meluncur berhampiran bendera slalom untuk gaya mengukir
+                        const targetX = ob.x + (ob.x > 0 ? -2.2 : 2.2);
+                        attractForce += (targetX - state.skierX) * 0.08;
+                    }
+                }
+
+                // Kekalkan peluncur di bahagian tengah cerun secara lembut
+                const centerPull = -state.skierX * 0.085;
+                // Tambah gaya ukiran slalom semula jadi (carving)
+                const naturalCarve = Math.sin(state.elapsedTime * 1.15) * 0.45;
+
+                const desiredSteer = THREE.MathUtils.clamp(
+                    repelForce + attractForce + centerPull + naturalCarve,
+                    -1,
+                    1
+                );
+
+                return { steer: desiredSteer, wantJump };
+            }
+
+            /**
+             * =====================================================================
+             * KEMAS KINI LOGIK SIMULASI & ANIMASI
+             * =====================================================================
+             */
+            function updateSimulation(dt) {
+                state.elapsedTime += dt;
+                if (state.invulnTimer > 0) state.invulnTimer -= dt;
+                if (state.jumpCooldown > 0) state.jumpCooldown -= dt;
+
+                // Kawalan stereng & lompatan
+                let steerInput = 0;
+                let wantJump = false;
+
+                if (state.tumbleTimer > 0) {
+                    state.tumbleTimer -= dt;
+                    state.targetSpeed = 16;
+                } else if (state.autoSki) {
+                    const ai = computeAutoSkiSteer(dt);
+                    steerInput = ai.steer;
+                    wantJump = ai.wantJump;
+                    state.targetSpeed = 33 + Math.sin(state.elapsedTime * 0.4) * 3.5;
+                } else {
+                    if (input.left) steerInput -= 1;
+                    if (input.right) steerInput += 1;
+                    wantJump = input.jump;
+                    // Mengukir tajam memperlahankan sedikit kelajuan secara realistik
+                    const carveDrag = Math.abs(steerInput) * 3.2;
+                    state.targetSpeed = 34 - carveDrag;
+                }
+
+                // Kemas kini kelajuan & jarak
+                state.speed = THREE.MathUtils.lerp(state.speed, state.targetSpeed, dt * 2.5);
+                const forwardStep = state.speed * dt;
+                state.travelDist += forwardStep;
+
+                // Pergerakan melintang yang licin (carving)
+                const lateralAccel = 34;
+                state.skierVelX = THREE.MathUtils.lerp(state.skierVelX, steerInput * 16.5, dt * 6.5);
+                state.skierX += state.skierVelX * dt;
+
+                // Hadkan peluncur dalam sempadan lembah
+                const maxX = TRACK_HALF_WIDTH - 1.4;
+                if (state.skierX < -maxX) {
+                    state.skierX = -maxX;
+                    state.skierVelX = Math.max(0, state.skierVelX);
+                } else if (state.skierX > maxX) {
+                    state.skierX = maxX;
+                    state.skierVelX = Math.min(0, state.skierVelX);
+                }
+
+                // Kemas kini permukaan salji di bawah peluncur
+                updateTerrainGeometry();
+                const groundY = getTerrainHeight(state.skierX, 0, state.travelDist);
+
+                // Fizik Lompatan & Graviti
+                if (wantJump && state.isGrounded && state.jumpCooldown <= 0 && state.tumbleTimer <= 0) {
+                    state.skierVelY = 10.5;
+                    state.isGrounded = false;
+                    state.jumpCooldown = 0.45;
+                    state.crouchAmount = 0.85;
+                }
+
+                if (!state.isGrounded) {
+                    state.skierVelY -= 25 * dt;
+                    state.skierY += state.skierVelY * dt;
+                    if (state.skierY <= 0) {
+                        state.skierY = 0;
+                        state.skierVelY = 0;
+                        state.isGrounded = true;
+                        state.crouchAmount = 0.9; // Penyerapan hentakan lutut semasa mendarat
+                        triggerSnowBurst(state.skierX, groundY, 0, 14);
+                    }
+                }
+
+                // Kemas kini objek halangan & semak perlanggaran
+                for (let i = 0; i < obstacles.length; i++) {
+                    const ob = obstacles[i];
+                    ob.z += forwardStep;
+
+                    if (ob.z > 24) {
+                        recycleObstacle(ob);
+                    }
+
+                    const obY = getTerrainHeight(ob.x, ob.z, state.travelDist);
+                    ob.mesh.position.set(ob.x, obY - 0.15, ob.z);
+
+                    // Semak interaksi dengan peluncur (z hampir 0)
+                    if (!ob.triggered && Math.abs(ob.z) < 1.8) {
+                        const dx = Math.abs(state.skierX - ob.x);
+
+                        if (ob.type === 'ramp' && dx < 2.2 && state.skierY < 1.2) {
+                            ob.triggered = true;
+                            state.skierVelY = 14.5;
+                            state.isGrounded = false;
+                            state.crouchAmount = 0.9;
+                            triggerSnowBurst(state.skierX, groundY, 0, 18);
+                            showToast('🚀', 'Lompatan hebat!');
+                        } else if (ob.isHazard && dx < ob.radius + 0.55 && state.skierY < 1.75) {
+                            if (state.invulnTimer <= 0 && !state.autoSki) {
+                                ob.triggered = true;
+                                state.tumbleTimer = 1.05;
+                                state.invulnTimer = 2.2;
+                                state.speed = 11;
+                                triggerSnowBurst(state.skierX, groundY + 0.5, 0, 38);
+                                showToast('❄️', 'Terlanggar! Bangkit dan teruskan meluncur.');
+                            }
+                        }
+                    }
+                }
+
+                // Kemas kini pergerakan gunung sisi
+                for (let i = 0; i < sideMountains.length; i++) {
+                    const peak = sideMountains[i];
+                    peak.position.z += forwardStep * 0.72;
+                    if (peak.position.z > 65) {
+                        peak.position.z = -215 - Math.random() * 25;
+                    }
+                    peak.position.y = peak.position.z * SLOPE_TAN + peak.userData.height * 0.34 - 8;
+                }
+
+                // --- Animasi Karakter Peluncur ---
+                const terrainSlope = getTerrainSlope(state.skierX, 0, state.travelDist);
+                skierRoot.position.set(state.skierX, groundY + state.skierY, 0);
+
+                // Jajarkan cerun hadapan/belakang dengan muka bumi
+                const targetPitch = state.isGrounded
+                    ? Math.atan(terrainSlope.slopeZ)
+                    : THREE.MathUtils.clamp(state.skierVelY * 0.032, -0.35, 0.32);
+
+                skierRoot.rotation.x = THREE.MathUtils.lerp(skierRoot.rotation.x, targetPitch, dt * 10);
+
+                // Condongan mengukir (carving lean) & putaran jatuh
+                const targetLean = -state.skierVelX * 0.034;
+                state.leanAngle = THREE.MathUtils.lerp(state.leanAngle, targetLean, dt * 10);
+
+                if (state.tumbleTimer > 0) {
+                    skierTiltGroup.rotation.z += dt * 9.5;
+                    skierTiltGroup.rotation.x = Math.sin(state.tumbleTimer * 12) * 0.4;
+                } else {
+                    skierTiltGroup.rotation.z = THREE.MathUtils.lerp(skierTiltGroup.rotation.z, state.leanAngle, dt * 12);
+                    skierTiltGroup.rotation.x = THREE.MathUtils.lerp(skierTiltGroup.rotation.x, 0, dt * 10);
+                    skierTiltGroup.rotation.y = THREE.MathUtils.lerp(skierTiltGroup.rotation.y, -state.skierVelX * 0.022, dt * 10);
+                }
+
+                // Lantunan lembut mengikut permukaan & bengkok lutut
+                state.crouchAmount = THREE.MathUtils.lerp(state.crouchAmount, 0, dt * 5.5);
+                const bumpBob = state.isGrounded ? Math.sin(state.travelDist * 0.45) * 0.035 : 0;
+                bodyGroup.position.y = -state.crouchAmount * 0.24 + bumpBob;
+
+                // Animasi skaf berkibar ditiup angin laju
+                const windFreq = 12 + state.speed * 0.35;
+                for (let i = 0; i < scarfSegments.length; i++) {
+                    const seg = scarfSegments[i];
+                    seg.rotation.y = Math.sin(state.elapsedTime * windFreq - i * 1.1) * (0.22 + i * 0.08) + state.leanAngle * 0.4;
+                    seg.rotation.x = 0.15 + Math.cos(state.elapsedTime * (windFreq * 0.8) - i * 0.9) * 0.14;
+                }
+
+                // Percikan salji di belakang kedua-dua ski apabila menyentuh tanah
+                if (state.isGrounded && state.tumbleTimer <= 0) {
+                    const carveIntensity = Math.abs(state.skierVelX) / 14;
+                    const emitCount = carveIntensity > 0.35 ? 3 : 1;
+                    for (let e = 0; e < emitCount; e++) {
+                        const side = e % 2 === 0 ? -0.26 : 0.26;
+                        emitSpray(
+                            state.skierX + side + (Math.random() - 0.5) * 0.2,
+                            groundY + 0.08,
+                            0.95 + Math.random() * 0.3,
+                            -state.skierVelX * 0.32 + (Math.random() - 0.5) * (1.8 + carveIntensity * 4.5),
+                            0.8 + Math.random() * (1.8 + carveIntensity * 2.8),
+                            state.speed * 0.26 + Math.random() * 2.5,
+                            0.65 + carveIntensity * 0.9 + Math.random() * 0.4,
+                            0.42 + Math.random() * 0.22
+                        );
+                    }
+                }
+
+                // Kemas kini zarah percikan salji
+                for (let i = 0; i < sprayParticles.length; i++) {
+                    const p = sprayParticles[i];
+                    if (p.life > 0) {
+                        p.life -= dt;
+                        p.vel.y -= 9.5 * dt;
+                        p.mesh.position.addScaledVector(p.vel, dt);
+                        const ratio = Math.max(0, p.life / p.maxLife);
+                        p.mesh.material.opacity = ratio * 0.82;
+                        p.mesh.scale.multiplyScalar(1 + dt * 1.4);
+                        if (p.life <= 0) p.mesh.visible = false;
+                    }
+                }
+
+                // Kemas kini salji gugur di seluruh ruang 3D
+                const sPos = snowParticles.geometry.attributes.position.array;
+                for (let i = 0; i < sPos.length; i += 3) {
+                    sPos[i]     += Math.sin(state.elapsedTime + i) * 0.8 * dt;
+                    sPos[i + 1] -= (4.5 + (i % 3)) * dt;
+                    sPos[i + 2] += forwardStep * 0.55;
+
+                    if (sPos[i + 1] < groundY - 12 || sPos[i + 2] > 28) {
+                        sPos[i]     = state.skierX + (Math.random() - 0.5) * 90;
+                        sPos[i + 1] = groundY + 18 + Math.random() * 22;
+                        sPos[i + 2] = -75 + Math.random() * 85;
+                    }
+                }
+                snowParticles.geometry.attributes.position.needsUpdate = true;
+
+                // Kemas kini bayang cahaya matahari mengikut peluncur
+                sunLight.position.set(state.skierX - 42, groundY + 62, -32);
+                sunLight.target.position.set(state.skierX, groundY, -10);
+                sunLight.target.updateMatrixWorld();
+
+                // Kemas kini Kamera
+                updateCamera(dt, groundY);
+
+                // Kemas kini paparan HUD
+                updateHUD();
+            }
+
+            /**
+             * =====================================================================
+             * PENGURUSAN 3 MOD KAMERA + ORBIT TETIKUS
+             * =====================================================================
+             */
+            function updateCamera(dt, groundY) {
+                const mode = state.cameraMode;
+                // Sembunyikan kepala & topi keledar dalam mod Pandangan Pertama
+                headGroup.visible = (mode !== 2);
+
+                const desiredPos = tmpVec;
+                const desiredLook = tmpVec2;
+
+                if (mode === 0) {
+                    // 0: Kamera Belakang (Chase Cam) dengan offset seretan tetikus
+                    const radius = 9.5;
+                    const yaw = camControl.yawOffset;
+                    const pitch = camControl.pitchOffset;
+
+                    desiredPos.set(
+                        state.skierX * 0.88 + Math.sin(yaw) * radius,
+                        groundY + state.skierY + 4.4 + pitch * 4.5,
+                        Math.cos(yaw) * radius
+                    );
+                    desiredLook.set(
+                        state.skierX * 0.92,
+                        groundY + state.skierY - 2.6,
+                        -22
+                    );
+                } else if (mode === 1) {
+                    // 1: Kamera Sinematik Sisi (Cinematic Sweeping Cam)
+                    const sweep = Math.sin(state.elapsedTime * 0.35) * 3.5;
+                    desiredPos.set(
+                        state.skierX + 9.5 + Math.sin(camControl.yawOffset) * 4,
+                        groundY + state.skierY + 3.2 + camControl.pitchOffset * 3,
+                        3.5 + sweep
+                    );
+                    desiredLook.set(
+                        state.skierX,
+                        groundY + state.skierY + 0.8,
+                        -9
+                    );
+                } else {
+                    // 2: Pandangan Pertama (First-Person Goggle View)
+                    desiredPos.set(
+                        state.skierX,
+                        groundY + state.skierY + 1.65 - state.crouchAmount * 0.2,
+                        -0.25
+                    );
+                    desiredLook.set(
+                        state.skierX + state.skierVelX * 0.35 + Math.sin(camControl.yawOffset) * 14,
+                        groundY + state.skierY - 5.2 + camControl.pitchOffset * 8,
+                        -24
+                    );
+                }
+
+                const lerpFactor = mode === 2 ? Math.min(1, dt * 18) : Math.min(1, dt * 6.5);
+                camCurrentPos.lerp(desiredPos, lerpFactor);
+                camCurrentLook.lerp(desiredLook, lerpFactor);
+
+                camera.position.copy(camCurrentPos);
+                camera.lookAt(camCurrentLook);
+            }
+
+            /**
+             * Kemas kini nilai telemetri pada HUD (Bahasa Melayu).
+             */
+            function updateHUD() {
+                const kmh = Math.round(state.speed * 2.45);
+                const distM = Math.round(state.travelDist);
+                const altDrop = state.travelDist * SLOPE_TAN * 0.85;
+                // Ketinggian turun secara berterusan dari puncak 3,400 m
+                const currentAlt = Math.max(450, Math.round(START_ALTITUDE - (altDrop % (START_ALTITUDE - 450))));
+
+                dom.speed.textContent = kmh;
+                dom.distance.textContent = distM.toLocaleString('ms-MY');
+                dom.altitude.textContent = currentAlt.toLocaleString('ms-MY');
+            }
+
+            /**
+             * Tetapkan semula larian dari puncak gunung.
+             */
+            function resetRun() {
+                state.travelDist = 0;
+                state.skierX = 0;
+                state.skierVelX = 0;
+                state.skierY = 0;
+                state.skierVelY = 0;
+                state.isGrounded = true;
+                state.tumbleTimer = 0;
+                state.invulnTimer = 1.5;
+                state.speed = 26;
+                camControl.yawOffset = 0;
+                camControl.pitchOffset = 0;
+                showToast('🏔️', 'Larian dimulakan semula dari puncak!');
+            }
+
+            /**
+             * =====================================================================
+             * PENGENDALIAN ACARA (PAPAN KEKUNCI, SENTUHAN, TETIKUS & TINGKAP)
+             * =====================================================================
+             */
+            function bindEvents() {
+                // Papan kekunci
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+                    if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+                    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                        input.jump = true;
+                        e.preventDefault();
+                    }
+                    if (e.code === 'KeyC') cycleCamera();
+                    if (e.code === 'KeyR') resetRun();
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+                    if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+                    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') input.jump = false;
+                });
+
+                // Butang Mod Auto-Luncur / Kawal Sendiri
+                dom.btnMode.addEventListener('click', () => {
+                    state.autoSki = !state.autoSki;
+                    if (state.autoSki) {
+                        dom.modeLabel.textContent = 'Auto-Luncur';
+                        dom.btnMode.classList.add('glass-btn-active');
+                        dom.modeDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-200 shadow-[0_0_8px_rgba(255,255,255,0.95)]';
+                        showToast('🤖', 'Mod Auto-Luncur diaktifkan');
+                    } else {
+                        dom.modeLabel.textContent = 'Kawal Sendiri';
+                        dom.btnMode.classList.remove('glass-btn-active');
+                        dom.modeDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]';
+                        showToast('⛷️', 'Mod Kawal Sendiri diaktifkan');
+                    }
+                });
+
+                // Butang Tukar Kamera
+                function cycleCamera() {
+                    state.cameraMode = (state.cameraMode + 1) % CAMERA_NAMES.length;
+                    camControl.yawOffset = 0;
+                    camControl.pitchOffset = 0;
+                    dom.cameraLabel.textContent = `Kamera: ${CAMERA_NAMES[state.cameraMode]}`;
+                    showToast('🎥', `Sudut kamera: ${CAMERA_NAMES[state.cameraMode]}`);
+                }
+                dom.btnCamera.addEventListener('click', cycleCamera);
+
+                // Butang Mula Semula
+                dom.btnReset.addEventListener('click', resetRun);
+
+                // Butang Sentuh / Klik Skrin (Kiri, Kanan, Lompat)
+                function bindHoldButton(btn, key) {
+                    const start = (e) => {
+                        e.preventDefault();
+                        input[key] = true;
+                        btn.classList.add('pressed');
+                    };
+                    const end = (e) => {
+                        e.preventDefault();
+                        input[key] = false;
+                        btn.classList.remove('pressed');
+                    };
+                    btn.addEventListener('mousedown', start);
+                    btn.addEventListener('mouseup', end);
+                    btn.addEventListener('mouseleave', end);
+                    btn.addEventListener('touchstart', start, { passive: false });
+                    btn.addEventListener('touchend', end, { passive: false });
+                    btn.addEventListener('touchcancel', end, { passive: false });
+                }
+
+                bindHoldButton(dom.btnLeft, 'left');
+                bindHoldButton(dom.btnRight, 'right');
+                bindHoldButton(dom.btnJump, 'jump');
+
+                // Seret Tetikus untuk Mengubah Sudut Kamera (mousedown, mousemove, mouseup)
+                dom.container.addEventListener('mousedown', (e) => {
+                    camControl.isDragging = true;
+                    camControl.lastX = e.clientX;
+                    camControl.lastY = e.clientY;
+                });
+
+                window.addEventListener('mousemove', (e) => {
+                    if (!camControl.isDragging) return;
+                    const dx = e.clientX - camControl.lastX;
+                    const dy = e.clientY - camControl.lastY;
+                    camControl.lastX = e.clientX;
+                    camControl.lastY = e.clientY;
+
+                    camControl.yawOffset = THREE.MathUtils.clamp(camControl.yawOffset - dx * 0.0055, -0.95, 0.95);
+                    camControl.pitchOffset = THREE.MathUtils.clamp(camControl.pitchOffset + dy * 0.0045, -0.45, 0.75);
+                });
+
+                window.addEventListener('mouseup', () => {
+                    camControl.isDragging = false;
+                });
+
+                // Sokongan Responsif apabila Saiz Tingkap Berubah
+                window.addEventListener('resize', () => {
+                    const w = dom.container.clientWidth || window.innerWidth;
+                    const h = dom.container.clientHeight || window.innerHeight;
+                    camera.aspect = w / h;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(w, h);
+                });
+            }
+
+            /**
+             * =====================================================================
+             * INISIALISASI & GELUNG ANIMASI UTAMA (60FPS)
+             * =====================================================================
+             */
+            function init() {
+                try {
+                    const width = dom.container.clientWidth || window.innerWidth;
+                    const height = dom.container.clientHeight || window.innerHeight;
+
+                    scene = new THREE.Scene();
+                    scene.fog = new THREE.FogExp2(0xdceefa, 0.0068);
+
+                    camera = new THREE.PerspectiveCamera(62, width / height, 0.15, 520);
+                    camera.position.copy(camCurrentPos);
+
+                    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+                    renderer.setSize(width, height);
+                    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                    renderer.shadowMap.enabled = true;
+                    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                    dom.container.appendChild(renderer.domElement);
+
+                    clock = new THREE.Clock();
+
+                    createSkyDome();
+                    setupLighting();
+                    createTerrain();
+                    createAlpineMountains();
+                    createSkier();
+                    spawnInitialObstacles();
+                    createSnowfall();
+                    createSnowSprayPool();
+                    bindEvents();
+
+                    showToast('⛷️', 'Selamat meluncur dari puncak Alpine!');
+                    animate();
+                } catch (err) {
+                    console.error('Ralat memulakan simulasi 3D:', err);
+                    dom.container.innerHTML = `
+                        <div class="flex items-center justify-center w-full h-full p-6 text-center">
+                            <div class="glass-panel rounded-2xl p-6 max-w-md">
+                                <h2 class="text-lg font-bold mb-2">Gagal Memuatkan Paparan 3D</h2>
+                                <p class="text-sm text-sky-100">Sila pastikan pelayar web anda menyokong WebGL dan cuba muat semula halaman ini.</p>
+                            </div>
+                        </div>`;
+                }
+            }
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const dt = Math.min(clock.getDelta(), 0.05);
+                updateSimulation(dt);
+                renderer.render(scene, camera);
+            }
+
+            // Mulakan simulasi selepas halaman selesai dimuatkan
+            window.onload = function () {
+                init();
+            };
+        })();
+    </script>
+</body>
+</html>
